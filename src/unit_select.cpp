@@ -51,7 +51,7 @@ namespace cppsqlx
                    query);
 
         return json{
-            {"unit_select", {{"query_type", queryType}, {"query_data", queryJson}, {"target_type", targetTypeToString(targetType)}, {"name", name}, {"quoted", quoted}}}};
+            {"unit_select", {{"query_type", queryType}, {"query_data", queryJson}, {"target_type", targetTypeToString(targetType)}, {"name", name}, {"quoted", quoted}, {"parameter_variables", parameterVariables}}}};
     }
 
     std::expected<UnitSelect, std::string> UnitSelect::fromJSON(const json &j)
@@ -62,6 +62,7 @@ namespace cppsqlx
             UnitSelect us;
             us.name = data.at("name").get<std::string>();
             us.quoted = data.value("quoted", false);
+            us.parameterVariables = data.value("parameter_variables", std::vector<std::string>{});
 
             auto typeRes = stringToTargetType(data.at("target_type").get<std::string>());
             if (!typeRes)

@@ -55,7 +55,10 @@ namespace cppsqlx
         }
     }
 
-    std::expected<void, std::string> Task::execute(std::shared_ptr<Connection> connection,StepProgressCallback onStepProgress)
+    std::expected<void, std::string> Task::execute(
+        std::shared_ptr<Connection> connection,
+        StepProgressCallback onStepProgress,
+        const std::map<std::string, std::string> &variables)
     {
         auto logger = cppsqlx::Logger::instance().getLogger("cppsqlx.task");
         if (!connection || !connection->isConnected())
@@ -88,7 +91,25 @@ namespace cppsqlx
 
                 int randomNum = rand() % 5000;
                 std::this_thread::sleep_for(std::chrono::milliseconds(randomNum));
-                auto res = stmt->execute(sql);
+                std::expected<Resultset, std::string> res = std::unexpected("Uninitialized SQL execution result");
+                if (unit.parameterVariables.empty())
+                {
+                    res = stmt->execute(sql);
+                }
+                else
+                {
+                    std::vector<std::string> params;
+                    params.reserve(unit.parameterVariables.size());
+                    for (const auto &variableName : unit.parameterVariables)
+                    {
+                        const auto variable = variables.find(variableName);
+                        if (variable == variables.end())
+                            return std::unexpected("Task '" + name_ + "' step " + std::to_string(stepIndex) +
+                                                   ": undefined SQL parameter variable '" + variableName + "'");
+                        params.push_back(variable->second);
+                    }
+                    res = stmt->execute(sql, params);
+                }
     std::cout << "--------------------------------------------------------" << std::endl;
     std::cout << "- REQUÊTE SOUMISE À LA BASE DE DONNÉES :" << std::endl;
     std::cout << "--------------------------------------------------------" << std::endl;

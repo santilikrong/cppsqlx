@@ -19,7 +19,8 @@ bool Job::canExecute(const std::map<std::string, JobResult>& workflowContext) co
 }
 
 JobResult Job::execute(std::shared_ptr<Connection> connection,
-    JobProgressCallback onProgress)
+    JobProgressCallback onProgress,
+    const std::map<std::string, std::string> &variables)
 {
     // 1. Récupération de l'instance du logger dédié aux Jobs
     auto logger = cppsqlx::Logger::instance().getLogger("cppsqlx.job");
@@ -42,7 +43,7 @@ JobResult Job::execute(std::shared_ptr<Connection> connection,
                         JobStatus::Running,
                         "Step " + std::to_string(curStep) + "/" + std::to_string(totSteps) + " (" + stepName + ")");
                 }
-            });
+            }, variables);
 
             if (!taskRes)
             {

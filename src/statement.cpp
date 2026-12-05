@@ -68,6 +68,28 @@ std::expected<Resultset, std::string> Statement::execute(const std::string& sql)
     return Resultset(res); 
 }
 
+std::expected<Resultset, std::string> Statement::execute(const std::string& sql, const std::vector<std::string>& params) {
+    if (!conn_) return std::unexpected("Statement error: No active database connection.");
+
+    std::vector<const char*> paramValues;
+    paramValues.reserve(params.size());
+    for (const auto& param : params)
+        paramValues.push_back(param.c_str());
+
+    PGresult* res = PQexecParams(conn_, sql.c_str(), static_cast<int>(params.size()), nullptr,
+                                 paramValues.data(), nullptr, nullptr, 0);
+    if (!res)
+        return std::unexpected(PQerrorMessage(conn_));
+
+    const ExecStatusType status = PQresultStatus(res);
+    if (status != PGRES_TUPLES_OK && status != PGRES_COMMAND_OK) {
+        std::string err = PQerrorMessage(conn_);
+        PQclear(res);
+        return std::unexpected(err);
+    }
+    return Resultset(res);
+}
+
 
 std::expected<void, std::string> Statement::prepareStatement(const std::string& stmtName, const std::string& sql, int paramCount) {
     if (!conn_) return std::unexpected("Statement error: No active database connection.");

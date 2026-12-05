@@ -50,6 +50,7 @@ public:
 
     std::expected<void, std::string>         executeUpdate(const std::string& sql);
     std::expected<Resultset, std::string>    execute(const std::string& sql); // Orthographe correcte : Resultset
+    std::expected<Resultset, std::string>    execute(const std::string& sql, const std::vector<std::string>& params);
     std::expected<void, std::string>         prepareStatement(const std::string& stmtName, const std::string& sql, int paramCount);
     std::expected<void, std::string>         executePrepared(const std::string& stmtName, const std::vector<std::string>& params);
     std::expected<void, std::string>         executeBatch(const std::vector<std::string>& sqlStatements);

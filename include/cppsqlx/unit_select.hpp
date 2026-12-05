@@ -3,6 +3,7 @@
 
 #include <string>
 #include <variant>
+#include <vector>
 #include <expected>
 #include <cppsqlx/selectquery.hpp>
 #include <cppsqlx/insertquery.hpp>
@@ -67,6 +68,8 @@ namespace cppsqlx
         QueryVariant query; // 🟢 Remplacement par le std::variant statique
         TargetType targetType = TargetType::Table;
         std::string name;
+        // Variable names bound in order to PostgreSQL placeholders $1, $2, ...
+        std::vector<std::string> parameterVariables;
 
         // Métadonnées ou flag d'activation pour la gestion globale
         bool quoted = false;

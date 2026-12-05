@@ -24,6 +24,39 @@ namespace cppsqlx
         // Ajoutez #include <set> en haut du fichier
 
     private:
+        static bool isValidFolderPath(const std::string &folderPath)
+        {
+            if (folderPath.empty() || folderPath.front() == '/' || folderPath.back() == '/' ||
+                folderPath.find('\\') != std::string::npos || folderPath.find("//") != std::string::npos)
+                return false;
+
+            size_t start = 0;
+            while (start < folderPath.size())
+            {
+                const size_t end = folderPath.find('/', start);
+                const std::string segment = folderPath.substr(start, end == std::string::npos ? end : end - start);
+                if (segment == "." || segment == "..")
+                    return false;
+                if (end == std::string::npos)
+                    break;
+                start = end + 1;
+            }
+            return true;
+        }
+
+        void addFolderAndParents(const std::string &folderPath)
+        {
+            if (!isValidFolderPath(folderPath))
+                return;
+            size_t separator = folderPath.find('/');
+            while (separator != std::string::npos)
+            {
+                folders_.insert(folderPath.substr(0, separator));
+                separator = folderPath.find('/', separator + 1);
+            }
+            folders_.insert(folderPath);
+        }
+
         std::string name_;
         std::string path_;
 
@@ -44,6 +77,9 @@ namespace cppsqlx
         ~DataIntegrationProject() = default;
 
         void resolveDependencies();
+
+        // Check that all project-owned references and folder assignments resolve.
+        [[nodiscard]] std::expected<void, std::string> validate() const;
 
         // ---------- Accessors ----------
         const std::string &name() const noexcept { return name_; }
@@ -119,8 +155,7 @@ namespace cppsqlx
         // ---------- Modificateurs Dossiers ----------
         void createFolder(const std::string &folderPath)
         {
-            if (!folderPath.empty())
-                folders_.insert(folderPath);
+            addFolderAndParents(folderPath);
         }
 
         void setQueryFolder(const std::string &queryName, const std::string &folderPath)
@@ -129,16 +164,20 @@ namespace cppsqlx
             {
                 queryFolders_.erase(queryName);
             }
+            else if (!isValidFolderPath(folderPath))
+            {
+                return;
+            }
             else
             {
-                folders_.insert(folderPath);
+                addFolderAndParents(folderPath);
                 queryFolders_[queryName] = folderPath;
             }
         }
 
         void renameFolder(const std::string &oldFolder, const std::string &newFolder)
         {
-            if (oldFolder.empty() || newFolder.empty() || oldFolder == newFolder)
+            if (!isValidFolderPath(oldFolder) || !isValidFolderPath(newFolder) || oldFolder == newFolder)
                 return;
 
             // Met à jour la liste des dossiers (y compris les sous-dossiers éventuels)
@@ -153,7 +192,9 @@ namespace cppsqlx
                     updatedFolders.insert(f);
             }
             updatedFolders.insert(newFolder);
-            folders_ = std::move(updatedFolders);
+            folders_.clear();
+            for (const auto &folder : updatedFolders)
+                addFolderAndParents(folder);
 
             // Réaffecte les requêtes rattachées
             for (auto &[qName, qFolder] : queryFolders_)

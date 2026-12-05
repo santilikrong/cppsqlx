@@ -35,7 +35,8 @@ namespace cppsqlx
 
         std::expected<void, std::string> execute(
             std::shared_ptr<Connection> connection,
-            StepProgressCallback onStepProgress = nullptr);
+            StepProgressCallback onStepProgress = nullptr,
+            const std::map<std::string, std::string> &variables = {});
 
         // ---------- JSON Serialization & Deserialization ----------
         [[nodiscard]] json toJSON() const;

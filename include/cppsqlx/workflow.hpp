@@ -5,6 +5,7 @@
 #include <thread>
 #include <string>
 #include <list>
+#include <vector>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -26,6 +27,8 @@ namespace cppsqlx
         std::string name_;
         ConnectionContext context_;
         std::list<std::shared_ptr<Job>> jobs_;
+        std::string forEachVariable_;
+        std::vector<std::string> forEachValues_;
 
     public:
         // ---------- Constructors & Destructor ----------
@@ -36,10 +39,24 @@ namespace cppsqlx
         const std::string &name() const noexcept { return name_; }
         const ConnectionContext &context() const noexcept { return context_; }
         const std::list<std::shared_ptr<Job>> &jobs() const noexcept { return jobs_; }
+        std::list<std::shared_ptr<Job>> &jobs() noexcept { return jobs_; }
+        const std::string &forEachVariable() const noexcept { return forEachVariable_; }
+        const std::vector<std::string> &forEachValues() const noexcept { return forEachValues_; }
 
         // ---------- Mutators & Modifiers ----------
         void setContext(ConnectionContext context) { context_ = std::move(context); }
         void addJob(std::shared_ptr<Job> job) { jobs_.push_back(std::move(job)); }
+        std::expected<void, std::string> setForEach(std::string variable, std::vector<std::string> values)
+        {
+            if (variable.empty())
+                return std::unexpected("Workflow::setForEach requires a non-empty variable name");
+            if (values.size() > 1000)
+                return std::unexpected("Workflow::setForEach is limited to 1000 values");
+            forEachVariable_ = std::move(variable);
+            forEachValues_ = std::move(values);
+            return {};
+        }
+        void clearForEach() noexcept { forEachVariable_.clear(); forEachValues_.clear(); }
 
 
 using JobStateCallback = std::function<void(const std::string&, JobStatus, const std::string&)>;

@@ -1,39 +1,92 @@
 #include <cppsqlx/dataintegrationproject.hpp>
 #include <filesystem>
 #include <fstream>
+#include <chrono>
 
 namespace cppsqlx
 {
 
     void DataIntegrationProject::resolveDependencies()
     {
-        // 1. On parcourt et résout les Jobs au sein des Workflows
-        for (auto &[wfName, wf] : workflows_)
+        // Resolve tasks in project jobs before copying those jobs into workflows.
+        for (auto &[jobName, job] : jobs_)
         {
-            for (const auto &jobPtr : wf.jobs())
+            for (auto &[pos, taskPtr] : job.tasks())
             {
-                if (jobPtr && jobs_.contains(jobPtr->name()))
+                if (taskPtr && tasks_.contains(taskPtr->name()))
                 {
-                    // Le conteneur renvoie du const, on cast la référence pour mettre à jour le pointeur partagé
-                    auto &mutableJobPtr = const_cast<std::shared_ptr<Job> &>(jobPtr);
-                    mutableJobPtr = std::make_shared<Job>(jobs_.at(jobPtr->name()));
+                    taskPtr = std::make_shared<Task>(tasks_.at(taskPtr->name()));
                 }
             }
         }
 
-        // 2. On parcourt et résout les Tâches au sein des Jobs
-        for (auto &[jobName, job] : jobs_)
+        // Copy the resolved jobs into workflows so they use the project tasks too.
+        for (auto &[wfName, wf] : workflows_)
         {
-            for (const auto &[pos, taskPtr] : job.tasks())
+            for (auto &jobPtr : wf.jobs())
             {
-                if (taskPtr && tasks_.contains(taskPtr->name()))
+                if (jobPtr)
                 {
-                    // On cast la référence du pointeur de tâche pour lui injecter l'instance riche du projet
-                    auto &mutableTaskPtr = const_cast<std::shared_ptr<Task> &>(taskPtr);
-                    mutableTaskPtr = std::make_shared<Task>(tasks_.at(taskPtr->name()));
+                    const auto jobIt = jobs_.find(jobPtr->name());
+                    if (jobIt != jobs_.end())
+                    {
+                        jobPtr = std::make_shared<Job>(jobIt->second);
+                    }
                 }
             }
         }
+    }
+
+    std::expected<void, std::string> DataIntegrationProject::validate() const
+    {
+        for (const auto &[key, conn] : physicalConnections_)
+            if (key != conn.name_)
+                return std::unexpected("Physical connection key '" + key + "' does not match its name");
+        for (const auto &[key, ds] : datasets_)
+            if (key != ds.name())
+                return std::unexpected("Dataset key '" + key + "' does not match its name");
+        for (const auto &[key, task] : tasks_)
+            if (key != task.name())
+                return std::unexpected("Task key '" + key + "' does not match its name");
+        for (const auto &[key, job] : jobs_)
+            if (key != job.name())
+                return std::unexpected("Job key '" + key + "' does not match its name");
+        for (const auto &[key, workflow] : workflows_)
+        {
+            if (key != workflow.name())
+                return std::unexpected("Workflow key '" + key + "' does not match its name");
+            for (const auto &job : workflow.jobs())
+            {
+                if (!job)
+                    return std::unexpected("Workflow '" + key + "' contains a null job reference");
+            }
+        }
+        for (const auto &[jobName, job] : jobs_)
+            for (const auto &[position, task] : job.tasks())
+            {
+                if (!task)
+                    return std::unexpected("Job '" + jobName + "' contains a null task reference");
+            }
+
+        for (const auto &folder : folders_)
+        {
+            if (!isValidFolderPath(folder))
+                return std::unexpected("Invalid folder path '" + folder + "'");
+            size_t separator = folder.find('/');
+            while (separator != std::string::npos)
+            {
+                const std::string parent = folder.substr(0, separator);
+                if (!folders_.contains(parent))
+                    return std::unexpected("Folder '" + folder + "' is missing parent folder '" + parent + "'");
+                separator = folder.find('/', separator + 1);
+            }
+        }
+        for (const auto &[queryName, folder] : queryFolders_)
+        {
+            if (!isValidFolderPath(folder) || !folders_.contains(folder))
+                return std::unexpected("Query '" + queryName + "' references invalid or missing folder '" + folder + "'");
+        }
+        return {};
     }
 
     std::expected<void, std::string> DataIntegrationProject::saveToDisk(
@@ -41,6 +94,9 @@ namespace cppsqlx
         const std::string &customPath,
         const std::string &customFilename) const
     {
+        if (auto validation = validate(); !validation)
+            return std::unexpected("DataIntegrationProject::saveToDisk validation failed: " + validation.error());
+
         // 1. Détermination du dossier cible (priorité au chemin personnalisé s'il est fourni)
         std::string finalFolderPath = customPath.empty() ? path_ : customPath;
 
@@ -57,17 +113,32 @@ namespace cppsqlx
             std::filesystem::create_directories(dirPath);
 
             // 3. Construction du chemin complet du fichier final
-            std::filesystem::path filePath = dirPath / customFilename;
+            const std::filesystem::path filePath = dirPath / customFilename;
+            const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+            const std::filesystem::path temporaryPath = filePath.string() + ".tmp." + std::to_string(stamp);
 
-            std::ofstream file(filePath);
+            std::ofstream file(temporaryPath, std::ios::out | std::ios::trunc);
             if (!file.is_open())
             {
-                return std::unexpected("Failed to open file for writing at: " + filePath.string());
+                return std::unexpected("Failed to open temporary file for writing at: " + temporaryPath.string());
             }
 
             // 4. Écriture du JSON selon l'indentation choisie (-1 = compact, >0 = indenté)
             file << cppsqlx::io::dump(*this, indent);
+            file.flush();
+            if (!file)
+            {
+                file.close();
+                std::filesystem::remove(temporaryPath);
+                return std::unexpected("Failed while writing project file: " + filePath.string());
+            }
             file.close();
+            if (file.fail())
+            {
+                std::filesystem::remove(temporaryPath);
+                return std::unexpected("Failed while closing project file: " + filePath.string());
+            }
+            std::filesystem::rename(temporaryPath, filePath);
 
             return {};
         }
@@ -205,6 +276,14 @@ namespace cppsqlx
         const json &data = j.contains("dataintegrationproject") ? j["dataintegrationproject"] : j;
         try
         {
+            if (!data.is_object())
+                return std::unexpected("DataIntegrationProject::fromJSON failed: project data must be an object");
+            for (const char *section : {"physical_connections", "logical_connections", "queries", "datasets", "tasks", "jobs", "workflows", "query_folders"})
+                if (data.contains(section) && !data[section].is_object())
+                    return std::unexpected(std::string("DataIntegrationProject::fromJSON failed: '") + section + "' must be an object");
+            if (data.contains("folders") && !data["folders"].is_array())
+                return std::unexpected("DataIntegrationProject::fromJSON failed: 'folders' must be an array");
+
             DataIntegrationProject proj;
             proj.name_ = data.at("name").get<std::string>();
             proj.path_ = data.at("path").get<std::string>();
@@ -237,7 +316,13 @@ namespace cppsqlx
 
             if (data.contains("folders") && data["folders"].is_array())
             {
-                proj.folders_ = data["folders"].get<std::set<std::string>>();
+                for (const auto &folderJson : data["folders"])
+                {
+                    const auto folder = folderJson.get<std::string>();
+                    if (!isValidFolderPath(folder))
+                        return std::unexpected("DataIntegrationProject::fromJSON failed: invalid folder path '" + folder + "'");
+                    proj.addFolderAndParents(folder);
+                }
             }
 
             if (data.contains("query_folders") && data["query_folders"].is_object())
@@ -247,7 +332,11 @@ namespace cppsqlx
                 for (const auto &[qName, folderPath] : proj.queryFolders_)
                 {
                     if (!folderPath.empty())
-                        proj.folders_.insert(folderPath);
+                    {
+                        if (!isValidFolderPath(folderPath))
+                            return std::unexpected("DataIntegrationProject::fromJSON failed: invalid folder path '" + folderPath + "'");
+                        proj.addFolderAndParents(folderPath);
+                    }
                 }
             }
 
@@ -273,8 +362,7 @@ namespace cppsqlx
                             return std::unexpected("Project::fromJSON (query " + key + ") -> " + res.error());
                         proj.queries_.insert_or_assign(key, std::move(*res));
                     }
-                    // Même correction de tolérance de casse pour le registre racine :
-                    if (type == "CTASQuery" || type == "ctasquery")
+                    else if (type == "CTASQuery" || type == "ctasquery")
                     {
                         auto res = CTASQuery::fromJSON(qData);
                         if (!res)
@@ -302,6 +390,10 @@ namespace cppsqlx
                         if (!res)
                             return std::unexpected("Project::fromJSON (query " + key + ") -> " + res.error());
                         proj.queries_.insert_or_assign(key, std::move(*res));
+                    }
+                    else
+                    {
+                        return std::unexpected("Project::fromJSON (query " + key + "): unsupported query type '" + type + "'");
                     }
                 }
             }
@@ -354,6 +446,8 @@ namespace cppsqlx
                 }
             }
 
+            if (auto validation = proj.validate(); !validation)
+                return std::unexpected("DataIntegrationProject::fromJSON validation failed: " + validation.error());
             return proj;
         }
         catch (const std::exception &e)

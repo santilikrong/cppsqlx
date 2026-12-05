@@ -35,6 +35,7 @@ public:
     int y() const noexcept { return y_; }
     const std::list<Condition>& requirements() const noexcept { return requirements_; }
     const std::map<int, std::shared_ptr<Task>>& tasks() const noexcept { return tasks_; }
+    std::map<int, std::shared_ptr<Task>>& tasks() noexcept { return tasks_; }
 
     // ---------- Mutators & Modifiers ----------
     void setName(std::string name) { name_ = std::move(name); }
@@ -52,7 +53,8 @@ public:
 
     JobResult execute(
         std::shared_ptr<Connection> connection,
-        JobProgressCallback onProgress = nullptr);
+        JobProgressCallback onProgress = nullptr,
+        const std::map<std::string, std::string> &variables = {});
 
     // ---------- JSON Concepts Contract ----------
     [[nodiscard]] json toJSON() const;
