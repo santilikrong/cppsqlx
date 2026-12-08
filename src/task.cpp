@@ -71,7 +71,7 @@ namespace cppsqlx
         for (const auto &[stepIndex, unit] : steps_)
         {
             // 1. Extraction du SQL polymorphe depuis le std::variant (Select, Insert, CTAS, Update, Delete)
-            std::string sql = unit.toSQL();
+            std::string sql = unit.toSQL(variables);
 
             if (sql.empty())
             {

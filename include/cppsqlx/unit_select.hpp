@@ -4,6 +4,7 @@
 #include <string>
 #include <variant>
 #include <vector>
+#include <map>
 #include <expected>
 #include <cppsqlx/selectquery.hpp>
 #include <cppsqlx/insertquery.hpp>
@@ -78,6 +79,7 @@ namespace cppsqlx
          * @brief Génère le SQL correspondant à la requête active dans le variant.
          */
         [[nodiscard]] std::string toSQL() const;
+        [[nodiscard]] std::string toSQL(const std::map<std::string, std::string> &variables) const;
 
         // ---------- JSON Concepts Contract ----------
         [[nodiscard]] json toJSON() const;

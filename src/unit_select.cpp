@@ -4,6 +4,8 @@
 #include <cppsqlx/ctasquery.hpp>
 #include <cppsqlx/updatequery.hpp>
 #include <cppsqlx/deletequery.hpp>
+#include <regex>
+#include <stdexcept>
 
 namespace cppsqlx
 {
@@ -28,6 +30,61 @@ namespace cppsqlx
             return std::get<DropTableQuery>(query).toSQL(quoted);
         default:
             return "";
+        }
+    }
+
+    std::string UnitSelect::toSQL(const std::map<std::string, std::string> &variables) const
+    {
+        std::string resolvedName;
+        resolvedName.reserve(name.size());
+        for (std::size_t pos = 0; pos < name.size();)
+        {
+            if (name.compare(pos, 2, "${") != 0)
+            {
+                resolvedName.push_back(name[pos++]);
+                continue;
+            }
+
+            const auto end = name.find('}', pos + 2);
+            if (end == std::string::npos)
+                throw std::runtime_error("Unclosed target-name variable in '" + name + "'");
+            const auto variableName = name.substr(pos + 2, end - pos - 2);
+            if (variableName.empty())
+                throw std::runtime_error("Empty target-name variable in '" + name + "'");
+            const auto variable = variables.find(variableName);
+            if (variable == variables.end())
+                throw std::runtime_error("Undefined target-name variable '" + variableName + "'");
+            resolvedName += variable->second;
+            pos = end + 1;
+        }
+
+        if (resolvedName == name)
+            return toSQL();
+        if (resolvedName.empty())
+            throw std::runtime_error("Resolved target name is empty");
+        if (!quoted)
+        {
+            static const std::regex identifier(R"([A-Za-z_][A-Za-z0-9_$]*(\.[A-Za-z_][A-Za-z0-9_$]*)*)");
+            if (!std::regex_match(resolvedName, identifier))
+                throw std::runtime_error("Resolved target name is not a valid unquoted SQL identifier: '" + resolvedName + "'");
+        }
+
+        switch (query.index())
+        {
+        case 1:
+        {
+            auto resolvedQuery = std::get<InsertQuery>(query);
+            resolvedQuery.into(resolvedName);
+            return resolvedQuery.toSQL(quoted);
+        }
+        case 2:
+        {
+            auto resolvedQuery = std::get<CTASQuery>(query);
+            resolvedQuery.createTable(resolvedName);
+            return resolvedQuery.toSQL(quoted);
+        }
+        default:
+            throw std::runtime_error("Target-name variables are supported only for table insert and CTAS steps");
         }
     }
 
