@@ -83,6 +83,17 @@ namespace cppsqlx
             resolvedQuery.createTable(resolvedName);
             return resolvedQuery.toSQL(quoted);
         }
+        case 5:
+        {
+            const auto &origQuery = std::get<DropTableQuery>(query);
+            // Reconstruit une requête avec le nom de table résolu (et conserve le comportement JSON/ifExists)
+            auto j = origQuery.toJSON();
+            j["table"] = resolvedName;
+            auto resolvedRes = DropTableQuery::fromJSON(j);
+            if (!resolvedRes)
+                throw std::runtime_error(resolvedRes.error());
+            return resolvedRes->toSQL(quoted);
+        }
         default:
             throw std::runtime_error("Target-name variables are supported only for table insert and CTAS steps");
         }
@@ -129,7 +140,7 @@ namespace cppsqlx
             std::string queryType = data.at("query_type").get<std::string>();
             const json &queryData = data.at("query_data");
 
-            // 🟢 Comparaison stricte et tolérante à la casse pour chaque type du variant
+            // Comparaison stricte et tolérante à la casse pour chaque type du variant
             if (queryType == "SelectQuery" || queryType == "selectquery")
             {
                 auto res = SelectQuery::fromJSON(queryData);
@@ -189,13 +200,12 @@ namespace cppsqlx
     void UnitSelect::convertToCTAS(const SelectQuery &selectQuery)
     {
         this->targetType = TargetType::Table;
-        
-        // 🟢 Utilisation de l'API Fluide native : createTable() et select()
+
         cppsqlx::CTASQuery ctas;
         ctas.createTable(this->name)
             .select(selectQuery)
             .setQuoted(this->quoted);
-        
+
         this->query = std::move(ctas); // Le variant passe à l'index 2 (CTASQuery)
     }
 
@@ -203,14 +213,31 @@ namespace cppsqlx
     void UnitSelect::convertToInsert(const SelectQuery &selectQuery)
     {
         this->targetType = TargetType::Table;
-        
-        // 🟢 Utilisation de l'API Fluide native : into() et select()
         cppsqlx::InsertQuery insert;
         insert.into(this->name)
-              .select(selectQuery)
-              .setQuoted(this->quoted);
-        
+            .select(selectQuery)
+            .setQuoted(this->quoted);
+
         this->query = std::move(insert); // Le variant passe à l'index 1 (InsertQuery)
+    }
+
+    void UnitSelect::convertToDropTable(bool ifExists)
+    {
+        this->targetType = TargetType::Table;
+
+        cppsqlx::DropTableQuery drop;
+        if (auto dot = this->name.find('.'); dot != std::string::npos)
+        {
+            drop = cppsqlx::DropTableQuery(this->name.substr(dot + 1));
+            drop.schema(this->name.substr(0, dot));
+        }
+        else
+        {
+            drop = cppsqlx::DropTableQuery(this->name);
+        }
+
+        drop.setIfExists(ifExists);
+        this->query = std::move(drop);
     }
 
 } // namespace cppsqlx

@@ -87,6 +87,7 @@ namespace cppsqlx
 
         void convertToCTAS(const SelectQuery &selectQuery);
         void convertToInsert(const SelectQuery &selectQuery);
+        void convertToDropTable(bool ifExists = true);
     };
 
 } // namespace cppsqlx
