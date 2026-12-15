@@ -42,6 +42,7 @@ add_library(cppsqlx SHARED
     updatequery.cpp
     deletequery.cpp
     droptablequery.cpp
+    truncatetablequery.cpp
     sqlexpression.cpp
     sqljoinexpression.cpp
     sqljoinexpressionbuilder.cpp

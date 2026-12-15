@@ -231,7 +231,9 @@ namespace cppsqlx
                                  [&](const DeleteQuery &q)
                                  { jsonQueries[name] = {{"type", "DeleteQuery"}, {"data", q.toJSON()}}; },
                                  [&](const DropTableQuery &q)
-                                 { jsonQueries[name] = {{"type", "DropTableQuery"}, {"data", q.toJSON()}}; }},
+                                 { jsonQueries[name] = {{"type", "DropTableQuery"}, {"data", q.toJSON()}}; },
+                                 [&](const TruncateTableQuery &q)
+                                 { jsonQueries[name] = {{"type", "TruncateTableQuery"}, {"data", q.toJSON()}}; }},
                        qVariant);
         }
         j["queries"] = jsonQueries;
@@ -380,6 +382,13 @@ namespace cppsqlx
                     else if (type == "DropTableQuery")
                     {
                         auto res = DropTableQuery::fromJSON(qData);
+                        if (!res)
+                            return std::unexpected("Project::fromJSON (query " + key + ") -> " + res.error());
+                        proj.queries_.insert_or_assign(key, std::move(*res));
+                    }
+                    else if (type == "TruncateTableQuery" || type == "truncatetablequery")
+                    {
+                        auto res = TruncateTableQuery::fromJSON(qData);
                         if (!res)
                             return std::unexpected("Project::fromJSON (query " + key + ") -> " + res.error());
                         proj.queries_.insert_or_assign(key, std::move(*res));

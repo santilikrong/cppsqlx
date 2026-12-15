@@ -28,6 +28,8 @@ namespace cppsqlx
             return std::get<DeleteQuery>(query).toSQL(quoted);
         case 5:
             return std::get<DropTableQuery>(query).toSQL(quoted);
+        case 6:
+            return std::get<TruncateTableQuery>(query).toSQL(quoted);
         default:
             return "";
         }
@@ -94,6 +96,20 @@ namespace cppsqlx
                 throw std::runtime_error(resolvedRes.error());
             return resolvedRes->toSQL(quoted);
         }
+        case 6:
+        {
+            auto resolvedQuery = std::get<TruncateTableQuery>(query);
+            if (auto dot = resolvedName.find('.'); dot != std::string::npos)
+            {
+                resolvedQuery.schema(resolvedName.substr(0, dot))
+                             .table(resolvedName.substr(dot + 1));
+            }
+            else
+            {
+                resolvedQuery.table(resolvedName);
+            }
+            return resolvedQuery.toSQL(quoted);
+        }
         default:
             throw std::runtime_error("Target-name variables are supported only for table insert and CTAS steps");
         }
@@ -115,7 +131,9 @@ namespace cppsqlx
                              [&](const DeleteQuery &q)
                              { queryJson = q.toJSON(); queryType = "DeleteQuery"; },
                              [&](const DropTableQuery &q)
-                             { queryJson = q.toJSON(); queryType = "DropTableQuery"; }},
+                             { queryJson = q.toJSON(); queryType = "DropTableQuery"; },
+                             [&](const TruncateTableQuery &q)
+                             { queryJson = q.toJSON(); queryType = "TruncateTableQuery"; }},
                    query);
 
         return json{
@@ -183,6 +201,13 @@ namespace cppsqlx
                     return std::unexpected("UnitSelect::fromJSON (DropTable) -> " + res.error());
                 us.query = std::move(*res);
             }
+            else if (queryType == "TruncateTableQuery" || queryType == "truncatetablequery")
+            {
+                auto res = TruncateTableQuery::fromJSON(queryData);
+                if (!res)
+                    return std::unexpected("UnitSelect::fromJSON (TruncateTable) -> " + res.error());
+                us.query = std::move(*res);
+            }
             else
             {
                 return std::unexpected("UnitSelect::fromJSON -> Type de requête inconnu: " + queryType);
@@ -238,6 +263,26 @@ namespace cppsqlx
 
         drop.setIfExists(ifExists);
         this->query = std::move(drop);
+    }
+
+    void UnitSelect::convertToTruncateTable(bool restartIdentity, bool cascade)
+    {
+        this->targetType = TargetType::Table;
+
+        cppsqlx::TruncateTableQuery truncate;
+        if (auto dot = this->name.find('.'); dot != std::string::npos)
+        {
+            truncate.schema(this->name.substr(0, dot))
+                    .table(this->name.substr(dot + 1));
+        }
+        else
+        {
+            truncate.table(this->name);
+        }
+
+        truncate.setRestartIdentity(restartIdentity)
+                .setCascade(cascade);
+        this->query = std::move(truncate);
     }
 
 } // namespace cppsqlx

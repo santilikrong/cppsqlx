@@ -13,6 +13,7 @@
 #include <cppsqlx/deletequery.hpp>
 #include <cppsqlx/json_concepts.hpp>
 #include <cppsqlx/droptablequery.hpp>
+#include <cppsqlx/truncatetablequery.hpp>
 
 namespace cppsqlx
 {
@@ -33,7 +34,7 @@ namespace cppsqlx
     };
 
     // Alias pour le variant regroupant toutes les requêtes possibles dans une étape
-    using QueryVariant = std::variant<SelectQuery, InsertQuery, CTASQuery, UpdateQuery, DeleteQuery, DropTableQuery>;
+    using QueryVariant = std::variant<SelectQuery, InsertQuery, CTASQuery, UpdateQuery, DeleteQuery, DropTableQuery, TruncateTableQuery>;
 
     inline std::string targetTypeToString(TargetType type)
     {
@@ -88,6 +89,7 @@ namespace cppsqlx
         void convertToCTAS(const SelectQuery &selectQuery);
         void convertToInsert(const SelectQuery &selectQuery);
         void convertToDropTable(bool ifExists = true);
+        void convertToTruncateTable(bool restartIdentity = false, bool cascade = false);
     };
 
 } // namespace cppsqlx
