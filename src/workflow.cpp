@@ -86,17 +86,16 @@ namespace cppsqlx
             return;
         }
         const auto &physConfig = *physConfigRes;
-        std::string connStr = physConfig.toConnectionString();
 
         // Vérification rapide de la joignabilité du cluster avant de lancer les workers
         {
-            auto testConn = std::make_shared<Connection>(connStr);
+            auto testConn = std::make_shared<Connection>(physConfig);
             if (auto connectRes = testConn->connect(); !connectRes)
             {
                 std::cerr << "[Workflow ERR] Échec de connexion au cluster physique : " << connectRes.error() << std::endl;
                 return;
             }
-            testConn->close();
+            (void)testConn->close();
         }
 
         const size_t iterationCount = forEachVariable_.empty() ? 1 : forEachValues_.size();
@@ -144,10 +143,10 @@ namespace cppsqlx
                     if (onJobStateChange)
                         onJobStateChange(jobPtr->name(), JobStatus::Running, "Exécution parallèle en cours...");
 
-                    workerThreads.emplace_back([jobPtr, connStr, &workflowContext, &contextMutex, &cv, &activeWorkers, onJobStateChange, variables]()
+                    workerThreads.emplace_back([jobPtr, physConfig, &workflowContext, &contextMutex, &cv, &activeWorkers, onJobStateChange, variables]()
                     {
                         JobResult result;
-                        auto workerConn = std::make_shared<Connection>(connStr);
+                        auto workerConn = std::make_shared<Connection>(physConfig);
 
                         if (auto connRes = workerConn->connect(); !connRes)
                         {
@@ -156,7 +155,7 @@ namespace cppsqlx
                         else
                         {
                             result = jobPtr->execute(workerConn, onJobStateChange, variables);
-                            workerConn->close();
+                            (void)workerConn->close();
                         }
 
                         if (onJobStateChange)

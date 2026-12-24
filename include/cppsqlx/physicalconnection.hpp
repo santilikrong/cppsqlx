@@ -1,9 +1,10 @@
 #ifndef CPPSQLX_PHYSICAL_CONNECTION_HPP
 #define CPPSQLX_PHYSICAL_CONNECTION_HPP
 
-#include <string>
-#include <expected>
+#include <cppsqlx/drivermanager.hpp>
 #include <cppsqlx/json_concepts.hpp>
+#include <expected>
+#include <string>
 
 namespace cppsqlx
 {
@@ -20,12 +21,31 @@ public:
     std::string schema_ = "public";
     std::string sslmode_ = "prefer"; // Valeurs : "disable", "allow", "prefer", "require", "verify-ca", "verify-full"
 
+    // Extensions multi-bases (ODBC : SQL Server, MySQL, Oracle, SQLite, etc.)
+    std::string backend_ = "libpq"; // "libpq" ou "odbc"
+    DBPROVIDER provider_ = DBPROVIDER::POSTGRESQL;
+    std::string dsn_;
+    std::string driver_;
+    std::string extra_params_;
+
     PhysicalConnection() = default;
     ~PhysicalConnection() = default;
 
-    // Génère automatiquement la chaîne de connexion libpq complète
+    [[nodiscard]] BackendType backendType() const noexcept
+    {
+        return backendFromString(backend_);
+    }
+
+    // Génère automatiquement la chaîne de connexion (libpq par défaut ou ODBC)
     [[nodiscard]] std::string toConnectionString() const
     {
+        if (backendType() == BackendType::ODBC)
+        {
+            return DriverManager::getInstance()->buildOdbcConnectionString(
+                provider_, dbhost_, dbport_, dbname_, dbuser_, dbpassword_,
+                schema_, dsn_, driver_, extra_params_);
+        }
+
         std::string connStr = "dbname=" + dbname_ +
                               " user=" + dbuser_ +
                               " host=" + dbhost_ +

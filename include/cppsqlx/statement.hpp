@@ -25,9 +25,12 @@ SOFTWARE.
 #ifndef STATEMENT_HPP
 #define STATEMENT_HPP
 
+#include <expected>
+#include <memory>
 #include <string>
 #include <vector>
-#include <expected>
+
+#include <cppsqlx/drivermanager.hpp>
 #include "cppsqlx/resultset.hpp"
 
 // Déclaration anticipée de libpq pour éviter les fuites d'en-têtes C
@@ -40,23 +43,25 @@ class Statement {
 public:
     // Le Statement observe la connexion (non-owning pointer).
     explicit Statement(PGconn* conn);
-    ~Statement() = default;
+    Statement(void* odbcDbcHandle, BackendType backend);
+    ~Statement();
 
     // Règle des 5 : On bloque la copie
     Statement(const Statement&) = delete;
     Statement& operator=(const Statement&) = delete;
-    Statement(Statement&&) noexcept = default;
-    Statement& operator=(Statement&&) noexcept = default;
+    Statement(Statement&&) noexcept;
+    Statement& operator=(Statement&&) noexcept;
 
     std::expected<void, std::string>         executeUpdate(const std::string& sql);
-    std::expected<Resultset, std::string>    execute(const std::string& sql); // Orthographe correcte : Resultset
+    std::expected<Resultset, std::string>    execute(const std::string& sql);
     std::expected<Resultset, std::string>    execute(const std::string& sql, const std::vector<std::string>& params);
     std::expected<void, std::string>         prepareStatement(const std::string& stmtName, const std::string& sql, int paramCount);
     std::expected<void, std::string>         executePrepared(const std::string& stmtName, const std::vector<std::string>& params);
     std::expected<void, std::string>         executeBatch(const std::vector<std::string>& sqlStatements);
 
 private:
-    PGconn* conn_; // Pointeur brut d'observation
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 } // namespace cppsqlx

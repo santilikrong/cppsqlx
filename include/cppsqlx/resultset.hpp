@@ -25,19 +25,36 @@ SOFTWARE.
 #ifndef CPPSQLX_RESULTSET_HPP
 #define CPPSQLX_RESULTSET_HPP
 
-#include <libpq-fe.h>
-#include <string>
-#include <expected>
-#include <memory>
 #include <charconv>
+#include <expected>
+#include <iosfwd>
+#include <libpq-fe.h>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace cppsqlx
 {
+
+    struct OdbcColumnInfo
+    {
+        std::string name;
+        std::string dataType;
+        bool nullable = true;
+    };
+
+    struct OdbcResultData
+    {
+        std::vector<OdbcColumnInfo> columns;
+        std::vector<std::vector<std::optional<std::string>>> rows;
+    };
 
     class Resultset
     {
     public:
         explicit Resultset(PGresult *res);
+        explicit Resultset(OdbcResultData odbcData);
         ~Resultset() = default;
 
         // Move-only semantics
@@ -54,6 +71,9 @@ namespace cppsqlx
         void print() const;
 
         std::expected<std::string, std::string> fetch(int row, int col) const;
+        bool isNull(int row, int col) const;
+        std::string columnName(int col) const;
+        int findColumn(const std::string& colName) const;
 
         std::expected<bool, std::string> next();
         std::expected<bool, std::string> previous();
@@ -62,7 +82,6 @@ namespace cppsqlx
         int currentRow() const;
 
         // Row proxy class
-
         class Row
         {
         public:
@@ -105,9 +124,13 @@ namespace cppsqlx
         RowIterator end() const { return RowIterator(this, rows()); }
 
         friend std::ostream& operator<<(std::ostream& os, const Resultset& rs);
+
     private:
-        std::unique_ptr<PGresult, void (*)(PGresult *)> result_;
-        int currentRow_;
+        void writeFormatted(std::ostream& os) const;
+
+        std::unique_ptr<PGresult, void (*)(PGresult *)> result_{nullptr, +[](PGresult*) {}};
+        std::optional<OdbcResultData> odbcData_;
+        int currentRow_ = 0;
     };
 
     std::ostream &operator<<(std::ostream &os, const Resultset &rs);

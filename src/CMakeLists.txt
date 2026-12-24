@@ -31,6 +31,7 @@ set(json_SOURCE_DIR "${json_SOURCE_DIR}" PARENT_SCOPE)
 # -----------------------------------------------------------------
 add_library(cppsqlx SHARED
     connection.cpp
+    drivermanager.cpp
     statement.cpp
     databasemetadata.cpp
     datasetfactory.cpp
@@ -67,11 +68,14 @@ add_library(cppsqlx SHARED
 find_package(PkgConfig REQUIRED)
 find_package(log4cxx REQUIRED)
 find_package(PostgreSQL REQUIRED)
+find_package(ODBC REQUIRED)
 
 target_include_directories(cppsqlx 
     PUBLIC 
         ${PROJECT_SOURCE_DIR}/include
         ${PostgreSQL_INCLUDE_DIRS}
+    PRIVATE
+        ${ODBC_INCLUDE_DIRS}
 )
 
 target_link_directories(cppsqlx 
@@ -86,6 +90,7 @@ target_link_libraries(cppsqlx
     PUBLIC
         PostgreSQL::PostgreSQL
     PRIVATE 
+        ODBC::ODBC
         log4cxx 
         nlohmann_json::nlohmann_json
 )

@@ -1,7 +1,9 @@
 #include "cppsqlx/datasetfactory.hpp"
 #include "cppsqlx/connection.hpp"
+#include "cppsqlx/databasemetadata.hpp"
 #include "cppsqlx/statement.hpp" // 🟢 AJOUT CRUCIAL : Rend le type Statement complet
 #include "cppsqlx/resultset.hpp" // 🟢 AJOUT CRUCIAL : Rend le type Resultset complet
+#include <memory>
 #include <sstream>
 
 namespace cppsqlx
@@ -15,6 +17,43 @@ namespace cppsqlx
         if (!conn.isConnected())
         {
             return std::unexpected("Erreur : La connexion à la base de données n'est pas active.");
+        }
+
+        if (conn.backend() == BackendType::ODBC)
+        {
+            auto nonOwningConn = std::shared_ptr<Connection>(&conn, [](Connection*) {});
+            DatabaseMetadata metadata(nonOwningConn);
+            auto colsRes = metadata.getTableStructure(tableName, schemaName);
+            if (!colsRes)
+            {
+                return std::unexpected("Échec de la récupération des métadonnées ODBC : " + colsRes.error());
+            }
+            if (colsRes->empty())
+            {
+                return std::unexpected("Erreur : La table '" + schemaName + "." + tableName + "' n'existe pas ou est vide.");
+            }
+
+            Dataset ds(tableName);
+            ds.setSchema(schemaName);
+            if (conn.connectionInfo().dbname)
+            {
+                ds.setCatalog(*conn.connectionInfo().dbname);
+            }
+
+            int pos = 1;
+            for (const auto &colMeta : *colsRes)
+            {
+                auto columnCreation = Column::create(
+                    colMeta.name, colMeta.dataType, colMeta.isNullable,
+                    colMeta.isPrimaryKey, "", 0, 0, 0, pos);
+                if (!columnCreation.has_value())
+                {
+                    return std::unexpected("Impossible de valider la colonne '" + colMeta.name + "' : " + columnCreation.error());
+                }
+                ds.columns_.try_emplace(pos, std::move(columnCreation.value()));
+                ++pos;
+            }
+            return ds;
         }
 
         auto stmtPtr = conn.createStatement();

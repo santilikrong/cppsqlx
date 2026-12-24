@@ -14,7 +14,12 @@ json PhysicalConnection::toJSON() const
             {"port", dbport_},
             {"user", dbuser_},
             {"password", dbpassword_},
-            {"sslmode", sslmode_.empty() ? "prefer" : sslmode_}
+            {"sslmode", sslmode_.empty() ? "prefer" : sslmode_},
+            {"backend", backend_.empty() ? "libpq" : backend_},
+            {"provider", std::string(toString(provider_))},
+            {"dsn", dsn_},
+            {"driver", driver_},
+            {"extra_params", extra_params_}
         }}
     };
 }
@@ -25,13 +30,21 @@ std::expected<PhysicalConnection, std::string> PhysicalConnection::fromJSON(cons
     try {
         PhysicalConnection pc;
         pc.name_ = data.at("name").get<std::string>();
-        pc.dbname_ = data.at("dbname").get<std::string>();
-        pc.schema_ = data.value("schema", "");
-        pc.dbhost_ = data.at("host").get<std::string>();
-        pc.dbport_ = data.at("port").get<int>();
-        pc.dbuser_ = data.at("user").get<std::string>();
-        pc.dbpassword_ = data.at("password").get<std::string>();
+        pc.dbname_ = data.value("dbname", "");
+        pc.dbhost_ = data.value("host", "");
+        pc.backend_ = data.value("backend", "libpq");
+        pc.provider_ = providerFromString(data.value("provider", "PostgreSQL"));
+        const int defaultPort = (pc.provider_ == DBPROVIDER::POSTGRESQL)
+                                    ? 5432
+                                    : defaultPortForProvider(pc.provider_);
+        pc.dbport_ = data.value("port", defaultPort);
+        pc.schema_ = data.value("schema", std::string(defaultSchemaForProvider(pc.provider_)));
+        pc.dbuser_ = data.value("user", "");
+        pc.dbpassword_ = data.value("password", "");
         pc.sslmode_ = data.value("sslmode", "prefer");
+        pc.dsn_ = data.value("dsn", "");
+        pc.driver_ = data.value("driver", "");
+        pc.extra_params_ = data.value("extra_params", "");
         return pc;
     }
     catch (const std::exception& e) {
@@ -40,4 +53,3 @@ std::expected<PhysicalConnection, std::string> PhysicalConnection::fromJSON(cons
 }
 
 } // namespace cppsqlx
-
